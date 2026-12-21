@@ -844,3 +844,31 @@ if drowsy_counter > 5:
 </div>
 
 
+
+---
+
+## v2: post-drive analytics and trip coach (`drowsiness_core/`)
+
+Camera-free, numpy-only analytics on top of the live detector. Record a drive, then summarise it.
+
+```bash
+set DROWSY_LOG=sessions/drive1.jsonl        # PowerShell: $env:DROWSY_LOG="sessions/drive1.jsonl"
+python realtime_detector_enhanced.py        # logs t, EAR, MAR, state per frame
+pip install -r requirements-core.txt
+python -m drowsiness_core sessions/drive1.jsonl     # summary + coaching as JSON
+python -m drowsiness_core.api                        # POST /summarize at http://127.0.0.1:8000/docs
+```
+
+What the summary reports (definitions are in `drowsiness_core/signals.py`; the thresholds used are echoed in the output):
+- blinks vs **long closures** (>= 0.5 s) vs **severe closures** (>= 2 s, microsleep-like), longest closure, yawns
+- **PERCLOS** (share of time eyes are closed per minute; 15% is the usual warning level), worst minute and last minute
+- a per-minute timeline and trend (improving / steady / worsening)
+- a fatigue score 0-100 with level `low / elevated / high`, plus a per-driver EAR threshold calibrated from the session when none is given
+
+**Coach.** `pull_over` and the level come from rules in code. With `LLM_PROVIDER` set (Ollama locally, or Groq/Gemini/OpenRouter free tiers; see `.env.example`) an LLM only rewords the advice from the numeric summary; it cannot lower the level, and if its wording omits the safety call the rule text is appended. Any failure falls back to rules.
+
+```bash
+pip install -r requirements-dev.txt && python -m pytest     # 13 tests, no camera or TensorFlow needed
+```
+
+Caveats: this is driver-assistance research code, not a certified safety system. The thresholds are standard heuristics, not validated on your data or camera. The repo previously tracked compiled `__pycache__` files; they are removed and ignored.
