@@ -566,6 +566,12 @@ class EnhancedDrowsinessDetector:
         print(f"[OK] Webcam opened - {DISPLAY_WIDTH}x{DISPLAY_HEIGHT}")
         print("[i] Press 'Q' to quit, 'R' to reset alarm, 'S' to save frame\n")
         
+        # Optional: log (t, EAR, MAR, state) per frame for post-drive analysis: set DROWSY_LOG=path.jsonl
+        recorder = None
+        if os.environ.get("DROWSY_LOG"):
+            from drowsiness_core.session import SessionRecorder
+            recorder = SessionRecorder(os.environ["DROWSY_LOG"])
+            print(f"[i] Logging session to {os.environ['DROWSY_LOG']}")
         prev_time = time.time()
         frame_count = 0
         required_sequence_frames = 1 if (self.use_huggingface and self.hf_classifier is not None) else SEQUENCE_LENGTH
@@ -614,6 +620,9 @@ class EnhancedDrowsinessDetector:
                         # Update adaptive thresholds
                         self.update_adaptive_thresholds(result['confidence'])
                     
+                    if recorder is not None:
+                        recorder.add(result['ear'], result['mar'], self.current_state, self.current_confidence)
+
                     # Update alarm logic
                     self._update_alarm_state(self.current_state, self.current_confidence)
                     
@@ -657,6 +666,8 @@ class EnhancedDrowsinessDetector:
             print("\n[i] Interrupted by user")
         
         finally:
+            if recorder is not None:
+                recorder.close()
             cap.release()
             cv2.destroyAllWindows()
             self.alarm.cleanup()
